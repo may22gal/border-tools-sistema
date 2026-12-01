@@ -23,37 +23,37 @@ button[disabled]{opacity:.5;cursor:wait}.muted{color:#536879;font-size:12px}
 <body>
 <main class="wrap">
 <header><div style="font-size:12px;letter-spacing:.12em">BORDER TOOLS · RECUPERACIÓN</div>
-<h1>Rescatar información de este navegador</h1>
-<p>Esta página sirve para descargar una copia de los datos capturados en esta computadora, sin modificarlos ni subirlos a Internet.</p></header>
+<h1>Descarga una copia de tus capturas</h1>
+<p>Aquí puedes guardar tus capturas y los PDF que sigan en esta computadora.</p></header>
 <section class="card">
 <h2>Antes de comenzar</h2>
-<p class="warning"><strong>IMPORTANTE:</strong> abre esta página en el <strong>mismo navegador, perfil y dirección web</strong> donde esa persona utilizó el sistema. Si capturó desde Chrome y ahora abre Edge, aquí no aparecerán sus datos.</p>
-<p><strong>Dirección que estás revisando:</strong> <span id="origin"></span></p>
-<p class="muted">No utilices modo incógnito. No borres historial ni datos del sitio. No pulses «Restablecer datos de ejemplo».</p>
+<p class="warning">Usa la <strong>misma computadora y el mismo navegador</strong> donde hiciste tus capturas. Si en Chrome eliges un perfil al entrar, usa el de siempre.</p>
+<p><strong>Sistema anterior:</strong> <span id="origin"></span></p>
+<p class="muted">Abre una ventana normal. Conserva los datos del navegador hasta que Mayra te confirme que ya tiene tu copia.</p>
 </section>
 <section class="card">
 <h2>Información encontrada</h2>
 <div id="summary" aria-live="polite">Buscando...</div>
-<p class="muted">Los registros pueden incluir información de ejemplo. Este conteo no verifica que sean registros reales ni que estén completos.</p>
+<p class="muted">Si ves cero capturas y recuerdas haber guardado información aquí, avísale a Mayra.</p>
 </section>
 <section class="card">
 <h2>Descargar una copia completa</h2>
-<p>Incluye el almacenamiento local del sitio y los PDF que todavía existan en la base local SICAR de este navegador. El archivo se guarda en <strong>tu computadora</strong>. Esta página no envía información a ningún servidor.</p>
-<label for="device">Identificador de la computadora y persona</label>
-<input id="device" maxlength="60" placeholder="Ejemplo: Pamela PC Granjero" autocomplete="off">
+<p>Escribe tus datos para que Mayra sepa de qué equipo viene el archivo. Luego presiona el botón para guardarlo en <strong>tu computadora</strong>.</p>
+<label for="device">Tu nombre, sucursal y computadora</label>
+<input id="device" maxlength="60" placeholder="Ejemplo: Alex, Granjero, computadora de caja" autocomplete="off">
 <button id="download" type="button">Descargar respaldo de este navegador</button>
 <p id="status" role="status"></p>
-<p class="muted">El archivo contiene datos confidenciales. Guárdalo en una carpeta privada y conserva el original intacto. No lo envíes por WhatsApp ni a un repositorio público.</p>
+<p class="muted">Guarda el archivo en una carpeta privada.</p>
 </section>
 <section class="card">
 <h2>Después de descargar</h2>
 <ol>
-<li>Verifica que el archivo JSON se haya descargado y que no tenga tamaño 0 KB.</li>
-<li>Guárdalo en una carpeta restringida, separado del archivo de las demás computadoras.</li>
-<li>Repite el procedimiento en cada navegador o perfil que se haya usado para capturar.</li>
-<li>No importes todavía un respaldo sobre otro. Primero debemos compararlos y consolidarlos.</li>
+<li>Busca el archivo en tus descargas.</li>
+<li>Avísale a Mayra cuando lo tengas.</li>
+<li>Si trabajaste en otra computadora, navegador o perfil, descarga también esa copia.</li>
+
 </ol>
-<p class="muted">Herramienta de exportación de emergencia, versión 1. No crea copias automáticas ni sincroniza diferentes computadoras.</p>
+<p class="muted"></p>
 </section>
 </main>
 <script>
@@ -124,20 +124,20 @@ async function inspect(){
   var s=store(),c=count(s);
   summary.innerHTML='';
   var p=document.createElement('p');
-  p.textContent='Claves locales: '+Object.keys(s).length+'. Registros en la versión actual: '+c.records+'.';
+  p.textContent='Capturas encontradas: '+c.records+'.';
   summary.appendChild(p);
   var p2=document.createElement('p');p2.className='muted';
-  p2.textContent=s[KEY]?'Encontramos datos bajo '+KEY+'.':'No encontramos datos bajo '+KEY+'. Puede ser otro perfil, navegador, dirección web o una versión anterior.';
+  p2.textContent=s[KEY]?'':'Revisa que estés usando el navegador y el perfil de siempre.';
   summary.appendChild(p2);
-  var p3=document.createElement('p');p3.className='muted';p3.textContent='Contenido por módulo: '+(Object.keys(c.byModule).map(function(k){return k+': '+c.byModule[k];}).join(' · ')||'No identificado');
+  var p3=document.createElement('p');p3.className='muted';p3.textContent='';
   summary.appendChild(p3);
- }catch(e){summary.textContent='No se pudo consultar el almacenamiento: '+e.message;}
+ }catch(e){summary.textContent='No pudimos revisar las capturas. Avísale a Mayra.';}
 }
 button.onclick=async function(){
  button.disabled=true;status.textContent='Preparando la copia. No cierres esta pestaña.';
  try{
   var label=document.getElementById('device').value.trim();
-  if(!label)throw new Error('Escribe primero el identificador de la computadora y persona.');
+  if(!label)throw new Error('Escribe tu nombre, sucursal y computadora antes de descargar.');
   var s=store(),result=await pdfs();
   var payload={
    format:'border-tools-local-rescue-v1',
@@ -156,7 +156,7 @@ button.onclick=async function(){
   var url=URL.createObjectURL(new Blob([json],{type:'application/json;charset=utf-8'}));
   var a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();
   setTimeout(function(){URL.revokeObjectURL(url);},60000);
-  status.textContent='Descarga solicitada: '+filename+' · '+result.items.length+' PDF incluidos. '+(result.warning||'');
+  status.textContent='Busca el archivo '+filename+' en tus descargas. PDF incluidos: '+result.items.length+'. '+(result.warning?'Si esperabas más PDF, avísale a Mayra.':'');
  }catch(e){status.textContent='No se completó el respaldo: '+(e&&e.message?e.message:String(e));}
  finally{button.disabled=false;inspect();}
 };
