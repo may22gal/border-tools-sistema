@@ -13,7 +13,7 @@ $branches=explode(',',$branchList);
 if(array_diff($branches,['Granjero','Troncoso']))throw new RuntimeException('Invalid branches');
 if(($role==='ventas_g' && $branches!==['Granjero']) || ($role==='ventas_t' && $branches!==['Troncoso']))
     throw new RuntimeException('Sales role branch mismatch');
-if($cash && $role!=='ventas_g')throw new RuntimeException('--cash requires the Granjero sales role');
+if($cash && !in_array($role,['ventas_g','ventas_t'],true))throw new RuntimeException('--cash requires a branch sales role');
 if($invite && !BT\Auth::validUsername($username))throw new RuntimeException('Invalid invitation username');
 
 $path=getenv('BT_CONFIG_FILE');
@@ -38,8 +38,9 @@ try{
     $q=$db->prepare('INSERT INTO user_branches VALUES (?,?)');
     foreach(array_unique($branches) as $branch)$q->execute([$id,$branch]);
     if($cash){
-        $q=$db->prepare("INSERT INTO user_permissions(user_id,permission,allowed) VALUES (?,'caja',1)");
-        $q->execute([$id]);
+        $q=$db->prepare("INSERT INTO user_permissions(user_id,permission,allowed) VALUES (?,?,1)");
+        $q->execute([$id,'caja']);
+        if($role==='ventas_t')$q->execute([$id,'credito']);
     }
     $db->commit();
 }catch(Throwable $e){$db->rollBack();throw $e;}

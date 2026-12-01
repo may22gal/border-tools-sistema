@@ -2,7 +2,7 @@
 
 const btOriginalCan = can;
 can = action => {
-  if (['corteCaja', 'aprobarTransferencia'].includes(action) && BT.user?.role === 'ventas_g') {
+  if (['corteCaja', 'aprobarTransferencia'].includes(action) && ['ventas_g', 'ventas_t'].includes(BT.user?.role)) {
     return BT.pages.includes('caja');
   }
   return btOriginalCan(action);
