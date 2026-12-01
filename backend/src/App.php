@@ -61,8 +61,17 @@ final class App {
         if(!$this->p->page('ventas')&&!$this->p->page('ventas_admin')&&!$this->p->page('mano_obra')&&!$this->p->page('finanzas')&&!$this->p->page('caja')&&!$this->p->page('reportes')&&!$this->p->page('sucursales')){
             $s['ventas']=array_map(fn($x)=>array_intersect_key($x,array_flip(['id','_version','fecha','sucursal','credito','creditoAsignado'])),$s['ventas']);
         }
+        if($this->p->user['role']==='ventas_g' && $this->p->page('caja')){
+            $s['egresos']=array_values(array_map(
+                fn($x)=>array_intersect_key($x,array_flip(['fecha','sucursal','cajaSucursal','impactaCajaFisica','monto']))
+                    + ['concepto'=>'Egreso de caja'],
+                array_filter($s['egresos'],fn($x)=>!empty($x['impactaCajaFisica']) && empty($x['anulado'])
+                    && ($x['cajaSucursal']?:$x['sucursal'])==='Granjero')
+            ));
+        }
         foreach($s['servicio'] as &$x){$q=$this->db->prepare('SELECT descripcion,monto FROM service_items WHERE service_id=? ORDER BY position');$q->execute([$x['id']]);$x['cotItems']=$q->fetchAll();$q=$this->db->prepare('SELECT texto,created_at AS ts FROM service_history WHERE service_id=? ORDER BY id');$q->execute([$x['id']]);$x['historial']=$q->fetchAll();}unset($x);
         foreach($s['egresos'] as &$e){
+            if(!isset($e['id']))continue;
             $q=$this->db->prepare('SELECT state AS estado,requested_at AS fecha,resolved_at AS fechaResolucion,requested_by AS usuario FROM expense_approvals WHERE expense_id=?');$q->execute([$e['id']]);$e['solicitudAnulacion']=$q->fetch()?:null;
             $q=$this->db->prepare("SELECT c.action AS accion,c.created_at AS fecha,u.display_name AS usuario,c.before_data,c.after_data FROM change_log c JOIN users u ON u.id=c.user_id WHERE c.entity='egresos' AND c.record_id=? AND c.before_data IS NOT NULL ORDER BY seq");$q->execute([$e['id']]);$e['historialCambios']=[];
             foreach($q as $h)$e['historialCambios'][]=['accion'=>match($h['accion']){'expense.edit'=>'Corrección de egreso','expense.resolveVoid'=>'Resolución de anulación','expense.requestVoid'=>'Solicitud de anulación',default=>'Movimiento actualizado'},'fecha'=>$h['fecha'],'usuario'=>$h['usuario'],'anterior'=>json_decode($h['before_data'],true),'nuevo'=>json_decode($h['after_data'],true)];

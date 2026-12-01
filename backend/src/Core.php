@@ -60,6 +60,7 @@ final class Policy {
     public function demand(string $p): void { requireThat($this->page($p),'Access denied',403); }
     public function can(string $a): bool { try{$this->action($a);return true;}catch(Problem){return false;} }
     public function action(string $a): void {
+        if($a==='cash' && $this->user['role']==='ventas_g' && $this->page('caja'))return;
         $roles=match($a){'approve','settings'=>['direccion'],'credit'=>['direccion','finanzas','facturacion'],'expense','cash','balance'=>['direccion','finanzas'],'sale'=>['direccion','ventas_g','ventas_t','finanzas'],default=>[]};
         requireThat(in_array($this->user['role'],$roles,true),'Action denied',403);
     }

@@ -2,11 +2,47 @@
 declare(strict_types=1);
 require dirname(__DIR__).'/src/bootstrap.php';
 if(PHP_SAPI!=='cli')exit(1);
-// Provisioning only. Password comes from STDIN (not arguments, repository or logs).
+
 [$script,$username,$name,$role,$branchList]=array_pad($argv,5,'');
-if(!isset(BT\Policy::PAGES[$role])||!$username||!$name)throw new RuntimeException('Usage: create-user.php username display-name role Granjero,Troncoso');
-$branches=explode(',',$branchList);if(array_diff($branches,['Granjero','Troncoso'])||!$branches)throw new RuntimeException('Invalid branches');
-if($role==='ventas_g'&&$branches!==['Granjero']||$role==='ventas_t'&&$branches!==['Troncoso'])throw new RuntimeException('Sales role branch mismatch');
-$password=rtrim(stream_get_contents(STDIN),"\r\n");if(strlen($password)<12||strlen($password)>72)throw new RuntimeException('Password must have 12 to 72 bytes');
-$path=getenv('BT_CONFIG_FILE');if(!$path||!is_file($path))throw new RuntimeException('Set BT_CONFIG_FILE');$db=BT\DB::connect(require $path);$db->beginTransaction();
-try{$id=BT\uuid();$q=$db->prepare('INSERT INTO users(id,username,display_name,password_hash,role) VALUES (?,?,?,?,?)');$q->execute([$id,$username,$name,password_hash($password,PASSWORD_DEFAULT),$role]);$q=$db->prepare('INSERT INTO user_branches VALUES (?,?)');foreach(array_unique($branches) as $b)$q->execute([$id,$b]);$db->commit();echo "User provisioned. No password is printed.\n";}catch(Throwable $e){$db->rollBack();throw $e;}
+$options=array_slice($argv,5);
+if(array_diff($options,['--invite','--cash']) || !isset(BT\Policy::PAGES[$role]) || !$username || !$name)
+    throw new RuntimeException('Usage: create-user.php username display-name role Granjero,Troncoso [--invite] [--cash]');
+$invite=in_array('--invite',$options,true);
+$cash=in_array('--cash',$options,true);
+$branches=explode(',',$branchList);
+if(array_diff($branches,['Granjero','Troncoso']))throw new RuntimeException('Invalid branches');
+if(($role==='ventas_g' && $branches!==['Granjero']) || ($role==='ventas_t' && $branches!==['Troncoso']))
+    throw new RuntimeException('Sales role branch mismatch');
+if($cash && $role!=='ventas_g')throw new RuntimeException('--cash requires the Granjero sales role');
+if($invite && !BT\Auth::validUsername($username))throw new RuntimeException('Invalid invitation username');
+
+$path=getenv('BT_CONFIG_FILE');
+if(!$path || !is_file($path))throw new RuntimeException('Set BT_CONFIG_FILE');
+$config=require $path;
+$id=BT\uuid();
+if($invite){
+    $origin=$config['origin'];
+    if(!preg_match('~^https://[a-z0-9.-]+(?::[0-9]+)?$~iD',$origin))throw new RuntimeException('An HTTPS origin is required');
+    $token=bin2hex(random_bytes(32));
+    $hash='invite:'.(time()+172800).':'.hash('sha256',$token);
+}else{
+    // Existing provisioning workflow reads the password from STDIN.
+    $hash=BT\Auth::passwordHash(rtrim(stream_get_contents(STDIN),"\r\n"));
+}
+
+$db=BT\DB::connect($config);
+$db->beginTransaction();
+try{
+    $q=$db->prepare('INSERT INTO users(id,username,display_name,password_hash,role) VALUES (?,?,?,?,?)');
+    $q->execute([$id,$username,$name,$hash,$role]);
+    $q=$db->prepare('INSERT INTO user_branches VALUES (?,?)');
+    foreach(array_unique($branches) as $branch)$q->execute([$id,$branch]);
+    if($cash){
+        $q=$db->prepare("INSERT INTO user_permissions(user_id,permission,allowed) VALUES (?,'caja',1)");
+        $q->execute([$id]);
+    }
+    $db->commit();
+}catch(Throwable $e){$db->rollBack();throw $e;}
+
+if($invite)echo "$origin/#activar=$id.$token\n";
+else echo "User provisioned. No password is printed.\n";

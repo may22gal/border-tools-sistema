@@ -145,3 +145,18 @@ No se ha creado ni cambiado ninguna de estas rutas en cPanel.
 Ver [FRONTEND_INTEGRATION.md](FRONTEND_INTEGRATION.md) para las 23 pantallas y
 [INTEGRATION_RESULTS.md](INTEGRATION_RESULTS.md) para la ejecución final aprobada,
 la evidencia visual y la demostración ficticia.
+
+### Cuentas individuales por invitación
+
+Desde la consola del subdominio, con `BT_CONFIG_FILE` apuntando a la
+configuración privada, ejecuta `php backend/bin/create-user.php USUARIO
+"NOMBRE" ROL SUCURSALES --invite` por cada alta. Para Alex, usa
+`php backend/bin/create-user.php alex "Alex" ventas_g Granjero --invite --cash`.
+Para una cuenta de ventas de Granjero que ya existe, se puede habilitar
+Caja con `php backend/bin/set-access.php USUARIO caja 1`.
+
+Cada alta imprime un enlace distinto, válido por 48 horas y de un solo uso.
+Comparte cada enlace en privado con su destinatario. La persona elige su
+contraseña y luego entra con el usuario asignado. En **Mi cuenta** puede
+cambiar su usuario o contraseña con su contraseña actual. El cambio cierra
+las sesiones existentes y le pide entrar de nuevo.

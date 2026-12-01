@@ -63,6 +63,22 @@ $report=$app->report(['start'=>'2026-01-01','end'=>'2026-01-31'],'Granjero');ok(
 $state=$app->state();ok(count($state['state']['servicio'][0]['historial'])>=8,'service history hydrated');ok(count($state['state']['egresos'])>0,'financial state');
 $settings=cmd($app,'settings.update',['version'=>1,'requireTransferApproval'=>true,'moduleFlags'=>['gastos'=>false]]);ok($settings['version']===2,'settings version');fails(fn()=>cmd($app,'settings.update',['version'=>1,'diagnosticoEstandar'=>99]),409);
 $salesUser=array_replace($user,['role'=>'ventas_g']);$salesPolicy=new Policy($salesUser,['Granjero']);$salesApp=new App($db,$salesPolicy);$salesState=$salesApp->state();ok($salesState['state']['egresos']===[],'sales cannot read expenses');ok($salesState['state']['nomina']===[],'sales cannot read payroll');foreach($salesState['state']['ventas'] as $row)ok($row['sucursal']==='Granjero','branch-scoped response');fails(fn()=>cmd($salesApp,'transfer.decide',ident($sale)+['tipo'=>'venta','approved'=>true]),403);fails(fn()=>cmd($salesApp,'sales.save',array_replace($saleData,['sucursal'=>'Troncoso'])),403);fails(fn()=>cmd($salesApp,'expense.create',[]),403);
+// An invitation only activates the intended account, once and before expiry.
+$inviteId=BT\uuid();
+$token=bin2hex(random_bytes(32));
+$stored='invite:'.(time()+120).':'.hash('sha256',$token);
+$q=$db->prepare('INSERT INTO users(id,username,display_name,password_hash,role) VALUES (?,?,?,?,?)');
+$q->execute([$inviteId,'invite-test','Invitation Test',$stored,'ventas_g']);
+$authForInvite=new Auth($db,$config);
+fails(fn()=>$authForInvite->activate($inviteId.'.'.str_repeat('f',64),$password),422);
+ok($authForInvite->activate($inviteId.'.'.$token,$password)['username']==='invite-test','invitation activates the intended user');
+fails(fn()=>$authForInvite->activate($inviteId.'.'.$token,$password),422);
+$q=$db->prepare('SELECT password_hash FROM users WHERE id=?');
+$q->execute([$inviteId]);
+ok(password_verify($password,$q->fetchColumn()),'activation stores a password hash');
+$cashPolicy=new Policy($salesUser,['Granjero'],['caja'=>true]);
+ok($cashPolicy->can('cash') && !$cashPolicy->can('expense'),'Granjero cash override preserves expense restrictions');
+fails(fn()=>$cashPolicy->branch('Troncoso'),403);
 // Finance and Sales must see the identical authorized sales record across accounts.
 $financeApp=new App($db,new Policy(array_replace($user,['role'=>'finanzas']),['Granjero','Troncoso']));
 $financeState=$financeApp->state()['state'];

@@ -210,6 +210,15 @@ saveAbonoB2B=i=>BT.mutate('b2b.payment',{...ident('clientesB2B',i),...abonoField
 openAbonoB2B=function(i){const x=S.clientesB2B[i],ci=S.creditos.findIndex(c=>c.saldo>0&&c.sucursal===x.sucursal&&(c.clienteId===x.id||(!c.clienteId&&c.cliente===x.nombre)));if(ci>=0)return openCobroCredito(ci);openModal('Registrar abono · '+h(x.nombre),'<div class="callout">Saldo: <b>'+moneyC(x.saldo)+'</b></div><div class="form-grid">'+camposAbono('ab',x.saldo,x.saldo)+'</div><div style="margin-top:14px"><button class="primary" onclick="saveAbonoB2B('+i+')">Registrar abono</button></div>');};
 corregirMetodo=(i,metodo)=>metodo&&BT.mutate('payment.correctMethod',{...ident('cobranzas',i),metodo},{close:false});
 aprobarTransferencia=(tipo,i,approved)=>BT.mutate('transfer.decide',{...ident(tipo==='venta'?'ventas':'cobranzas',i),tipo,approved},{close:false});
+function limitCashBranch(id) {
+  const select=document.getElementById(id);
+  if (!select || BT.branches.length!==1) return;
+  select.replaceChildren(new Option(BT.branches[0],BT.branches[0]));
+  select.dispatchEvent(new Event('change'));
+}
+const btOpenCashClose=openCorteCaja, btOpenCashMovement=openMovimientoCaja;
+openCorteCaja=function(){btOpenCashClose();limitCashBranch('ccx_suc');};
+openMovimientoCaja=function(){btOpenCashMovement();limitCashBranch('cmx_suc');};
 saveCorteCaja=function(){return BT.mutate('cash.close',{...fields({fecha:'ccx_fecha',sucursal:'ccx_suc',fondo:'ccx_fondo',contado:'ccx_contado',retiro:'ccx_retiro'}),...(()=>{const x=S.cortesCaja.find(x=>x.fecha===val('ccx_fecha')&&x.sucursal===val('ccx_suc'));return x?BT.identity(x):{};})()},{page:'caja'});};
 saveMovimientoCaja=()=>BT.mutate('cash.movement',fields({fecha:'cmx_fecha',sucursal:'cmx_suc',tipo:'cmx_tipo',monto:'cmx_monto',concepto:'cmx_concepto'}),{page:'caja'});
 saveSaldo=function(){const d=fields({cuenta:'sd_cuenta',tipo:'sd_tipo',sucursal:'sd_suc',saldo:'sd_saldo',fecha:'sd_fecha'}),x=S.saldos.find(x=>x.cuenta.toLowerCase()===d.cuenta.toLowerCase());return BT.mutate('balance.save',{...d,...(x?BT.identity(x):{})});};
