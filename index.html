@@ -47,6 +47,19 @@ button,input,select,textarea{font:inherit}
 .sidebar{height:100vh;position:sticky;top:0;background:#08243e;color:#c8daea;padding:16px 12px;overflow-y:auto;display:flex;flex-direction:column}
 .sidebar .brand{color:#fff;padding:4px 8px 18px;border-bottom:1px solid #ffffff14;margin-bottom:4px}
 .sidebar .brand .logo{background:var(--accent)}
+html.bt-diciembre .brand .logo{
+  position:relative;
+  background:linear-gradient(145deg,#277658,#16513e);
+}
+html.bt-diciembre .brand .logo::before{
+  content:"";position:absolute;pointer-events:none;
+  width:27px;height:19px;top:-10px;left:-4px;transform:rotate(-15deg);
+  background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 22'%3E%3Cpath fill='%23ad3540' d='M4 17Q9 1 17 2Q23 2 29 10L25 12L18 8L22 17Z'/%3E%3Crect x='2' y='15' width='22' height='5' rx='2.5' fill='%23fff6e9'/%3E%3Ccircle cx='28' cy='11' r='3' fill='%23fff6e9'/%3E%3C/svg%3E");
+}
+html.bt-diciembre .brand .logo::after{
+  content:"";position:absolute;pointer-events:none;right:2px;top:3px;width:15px;height:15px;
+  background:no-repeat center/contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' stroke='%23d7efe7' stroke-linecap='round'%3E%3Cpath d='M5 1v8M1.5 3l7 4M1.5 7l7-4M13 10v6m-2.6-4.5l5.2 3m-5.2 0l5.2-3'/%3E%3C/svg%3E");
+}
 .nav .section{font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:#6a8da8;padding:16px 12px 5px}
 .nav button{width:100%;text-align:left;border:0;background:transparent;color:#b8ceda;padding:10px 12px;border-radius:9px;margin:1px 0;font-size:12.5px;font-weight:500;display:flex;align-items:center;gap:9px;transition:background .12s,color .12s}
 .nav button:hover{background:#ffffff0f;color:#fff}
@@ -377,6 +390,11 @@ tr:hover td{background:#f9fbfd}
 
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+if (location.hostname === 'sistema.border-tools.com' && new Date().getMonth() === 11) {
+  document.documentElement.classList.add('bt-diciembre');
+}
+</script>
 </head>
 <body>
 <section id="login" class="login">
