@@ -250,7 +250,7 @@ guardarEntrega=i=>service(i,'deliver',fields({entrega:'ent_fecha',cobro:'ent_cob
 const btAdvance=avanzar;
 avanzar=function(i){const x=S.servicio[i];if(x.estado==='Autorizada')return service(i,'start');if(x.estado==='En reparación')return service(i,'ready');return btAdvance(i);};
 openSicar=async function(i){const x=S.ventas[i];if(!x?.evidenciaId)return toast('Este corte no tiene PDF adjunto.');try{const response=await fetch('evidence.php?id='+encodeURIComponent(x.evidenciaId),{credentials:'same-origin',cache:'no-store'});if(!response.ok)throw new Error();const url=URL.createObjectURL(await response.blob());const a=document.createElement('a');a.href=url;a.download=x.sicarArchivo||'SICAR.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}catch{toast('No se pudo consultar el PDF. Revisa tu conexión y permisos.');}};
-verNotificaciones=async function(){if(role!=='direccion')return;const ns=S.notifications;openModal('Avisos al Director',ns.length?ns.map(x=>'<div class="card" style="margin-top:8px"><b>'+h(x.texto)+'</b><div class="small muted">'+h(x.by)+' · '+h(x.ts)+'</div></div>').join(''):'<div class="card muted">No hay avisos.</div>');await BT.mutate('notification.read',{ids:ns.filter(x=>!x.read).map(x=>x.id)},{close:false});};
+verNotificaciones=async function(){if(role!=='direccion')return;const ns=S.notifications;openModal('Alertas de Dirección',ns.length?ns.map(x=>'<div class="card" style="margin-top:8px"><b>'+h(x.texto)+'</b><div class="small muted">'+h(x.by)+' · '+h(x.ts)+'</div></div>').join(''):'<div class="card muted">No hay avisos.</div>');await BT.mutate('notification.read',{ids:ns.filter(x=>!x.read).map(x=>x.id)},{close:false});};
 // Voids: whoever runs the cash voids directly with a reason; the owner sees it afterwards in Control del sistema.
 const VOIDS={
   egresos:{action:'expense.void',name:'gasto',text:x=>x.concepto,amount:x=>x.monto,cash:x=>x.impactaCajaFisica?x.cajaSucursal:''},
@@ -262,7 +262,7 @@ window.anularMovimiento=function(key,i){
   const kind=VOIDS[key],x=S[key]?.[i];if(!kind||!x)return;if(!can('corteCaja'))return toast('Tu usuario no anula movimientos.');
   const branch=kind.cash(x),cut=branch&&S.cortesCaja.find(c=>c.fecha===x.fecha&&c.sucursal===branch);
   openModal('Anular '+kind.name,`<div class="callout"><b>${h(kind.text(x))}</b> · ${moneyC(kind.amount(x))}<br>${h(x.fecha||'')}${x.sucursal?' · '+h(x.sucursal):''}</div>
-  <div class="warnbox" style="margin-top:8px">Se conserva en el historial como anulado y deja de contar en saldos y reportes.${kind.note?' '+kind.note:''}${key==='egresos'?' Si fue un error, después captúralo bien.':''}</div>
+  <div class="warnbox" style="margin-top:8px">Se conserva en el historial como anulado y deja de contar en saldos y reportes.${kind.note?' '+kind.note:''}${key==='egresos'?' Puedes restaurar este pago desde su historial.':''}</div>
   ${cut?`<div class="badbox" style="margin-top:8px"><b>Aviso:</b> el corte de caja de ${h(branch)} del ${h(x.fecha)} ya está hecho. Ese corte no se recalcula; su diferencia ya no coincidirá con este movimiento.</div>`:''}
   <div class="field full" style="margin-top:10px"><label for="anu_motivo">Motivo (obligatorio)</label><textarea id="anu_motivo" maxlength="500" placeholder="Ej. el abono era de $800, no de $8,000"></textarea></div>
   <div style="margin-top:14px"><button class="primary" onclick="confirmarAnulacion('${key}',${i})">Anular</button></div>`);

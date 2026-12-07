@@ -79,8 +79,8 @@ final class Repo {
         $this->table($t);$q=$this->db->prepare("SELECT * FROM `$t` WHERE id=?".($lock?' FOR UPDATE':''));$q->execute([$id]);$x=$q->fetch();requireThat((bool)$x,'Record not found',404);
         if(isset($x['sucursal']))$this->policy->branch($x['sucursal']);return $x;
     }
-    public function all(string $t): array {
-        $this->table($t); $where=$t==='saldos'?'archived=0':(in_array($t,['cobranzas','compras','cajaMovimientos'],true)?'anulado=0':'1=1'); $rows=$this->db->query("SELECT * FROM `$t` WHERE $where ORDER BY `_createdAt` DESC,id")->fetchAll();
+    public function all(string $t,bool $voidedCollections=false): array {
+        $this->table($t); $where=$t==='saldos'?'archived=0':(in_array($t,['cobranzas','compras','cajaMovimientos'],true)?'anulado=0':'1=1'); if($voidedCollections&&$t==='cobranzas')$where='anulado=1'; $rows=$this->db->query("SELECT * FROM `$t` WHERE $where ORDER BY `_createdAt` DESC,id")->fetchAll();
         return array_values(array_filter($rows,function($x){try{if(isset($x['sucursal']))$this->policy->branch($x['sucursal']);return true;}catch(Problem){return false;}}));
     }
     public function insert(string $t,array $d): array {
