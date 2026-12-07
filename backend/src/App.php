@@ -89,9 +89,10 @@ final class App {
         // Audit payloads are not included in activity summaries.
 
         $s['activity']=[];$q=$this->db->prepare('SELECT action,branch_name,created_at,after_data FROM change_log WHERE user_id=? OR ?=1 ORDER BY seq DESC LIMIT 60');$q->execute([$this->p->user['id'],$this->p->user['role']==='direccion'&&count($this->p->branches)===2?1:0]);foreach($q as $a)$s['activity'][]=['texto'=>$this->activityText($a),'suc'=>$a['branch_name']==='Granjero'?'g':($a['branch_name']==='Troncoso'?'t':'sys'),'ts'=>$a['created_at']];
+        $s['abonosAnulados']=$this->p->page('credito')&&$this->p->can('cash')?$this->r->all('cobranzas',true):[];
         $s['notifications']=[];
         if($this->p->user['role']==='direccion'){
-            $q=$this->db->prepare('SELECT n.id,n.texto,n.orden,n.created_at AS ts,u.display_name AS `by`,(r.user_id IS NOT NULL) AS `read` FROM notifications n JOIN users u ON u.id=n.user_id LEFT JOIN notification_reads r ON r.notification_id=n.id AND r.user_id=? ORDER BY n.created_at DESC LIMIT 50');$q->execute([$this->p->user['id']]);$s['notifications']=$q->fetchAll();
+            $q=$this->db->prepare('SELECT n.id,n.texto,n.orden,n.created_at AS ts,u.display_name AS `by`,(r.user_id IS NOT NULL) AS `read` FROM notifications n JOIN users u ON u.id=n.user_id LEFT JOIN notification_reads r ON r.notification_id=n.id AND r.user_id=? WHERE (LEFT(COALESCE(n.orden,\'\'),5)<>\'pago:\' OR ?=1) ORDER BY n.created_at DESC LIMIT 50');$q->execute([$this->p->user['id'],count($this->p->branches)===2?1:0]);$s['notifications']=$q->fetchAll();
         }
         $s['ownerLog']=$this->p->user['role']==='direccion'?$this->ownerLog():[];
         return ['permissions'=>array_values(array_filter(Policy::PAGES['direccion'],fn($page)=>$this->p->page($page))),'settingsVersion'=>(int)$this->db->query('SELECT version FROM app_settings WHERE id=1')->fetchColumn(),'state'=>$s,'user'=>$this->p->user,'branches'=>$this->p->branches,'revision'=>(int)$this->db->query('SELECT COALESCE(MAX(seq),0) FROM change_log')->fetchColumn()];
@@ -146,7 +147,7 @@ final class App {
             'sales.save'=>$this->sale($d),'credit.assign'=>$this->assign($d),'credit.create'=>$this->manualCredit($d),'credit.payment'=>$this->creditPayment($d,false),'b2b.payment'=>$this->creditPayment($d,true),
             'transfer.decide'=>$this->transfer($d),'payment.correctMethod'=>$this->correctMethod($d),
             'expense.create'=>$this->expense($d),'expense.edit'=>$this->expenseEdit($d),'expense.settle'=>$this->settle($d),'expense.requestVoid'=>$this->requestVoid($d),'expense.resolveVoid'=>$this->void($d),'expense.void'=>$this->voidDirect($d),
-            'payment.void'=>$this->voidPayment($d),'supplier.voidInvoice'=>$this->voidInvoice($d),'cash.voidMovement'=>$this->voidCashMovement($d),
+            'payment.void'=>$this->voidPayment($d),'payment.restore'=>$this->restorePayment($d),'supplier.voidInvoice'=>$this->voidInvoice($d),'cash.voidMovement'=>$this->voidCashMovement($d),
             'payroll.pay'=>$this->pay($d),'cash.movement'=>$this->cashMovement($d),'cash.close'=>$this->cashClose($d),
             'service.create'=>$this->serviceCreate($d),'service.transition'=>$this->serviceTransition($d),
             'inventory.move'=>$this->inventory($d),'stock.save'=>$this->stock($d),'balance.save'=>$this->balance($d),'balance.remove'=>$this->removeBalance($d),
@@ -272,13 +273,52 @@ final class App {
     private function voidDirect(array $d): array {
         $this->p->action('cash');$this->p->action('expense');$x=$this->old('egresos',$d);$this->expensePage($x);$this->canVoid($x);$m=$this->motivo($d);
         $q=$this->db->prepare("INSERT INTO expense_approvals(expense_id,state,requested_by,resolved_by,resolved_at) VALUES (?,'Aprobada',?,?,UTC_TIMESTAMP(6)) ON DUPLICATE KEY UPDATE state='Aprobada',resolved_by=VALUES(resolved_by),resolved_at=VALUES(resolved_at)");$q->execute([$x['id'],$this->p->user['id'],$this->p->user['id']]);
-        $n=$this->edit('egresos',$x,['monto'=>$x['monto']]+$this->voided($m),$d['version'],'expense.void');$this->reverseLinkedPayment($x);return $n;
+        $n=$this->edit('egresos',$x,['monto'=>$x['monto']]+$this->voided($m),$d['version'],'expense.void');$this->reverseLinkedPayment($x);$this->paymentNotice($x,'Pago anulado',$m);return $n;
     }
     private function voidPayment(array $d): array {
         $this->p->action('cash');$this->p->demand('credito');$x=$this->old('cobranzas',$d);requireThat(!$x['anulado'],'Already voided',409);$m=$this->motivo($d);
         // The debt comes back exactly once; a rejected transfer already restored it.
         $this->adjustCollection($x,$x['metodo']==='Transferencia'&&$x['transferenciaStatus']==='Rechazada',true);
-        return $this->edit('cobranzas',$x,$this->voided($m),$d['version'],'payment.void');
+        $this->paymentNotice($x,'Abono anulado',$m);return $this->edit('cobranzas',$x,$this->voided($m),$d['version'],'payment.void');
+    }
+    private function paymentNotice(array $x,string $action,string $reason): void {
+        $label=$x['concepto']??$x['cliente']??'Pago';
+        $text="$action · $label · $".$x['monto'].' · '.$x['sucursal'].' · pago del '.$x['fecha'].'. Motivo de anulación: '.$reason;
+        $q=$this->db->prepare('INSERT INTO notifications(id,user_id,texto,orden) VALUES (?,?,?,?)');
+        $q->execute([uuid(),$this->p->user['id'],$text,'pago:'.$x['sucursal']]);
+    }
+    private function restorePayment(array $d): array {
+        $this->p->action('cash');
+        $t=$d['tabla']??'';
+        requireThat(in_array($t,['cobranzas','egresos'],true),'Tipo de pago inválido');
+        $x=$this->old($t,$d);
+        requireThat((bool)$x['anulado'],'El pago ya está activo',409);
+        if($t==='cobranzas'){
+            $this->p->demand('credito');
+            $this->adjustCollection($x,true,$x['metodo']==='Transferencia'&&$x['transferenciaStatus']==='Rechazada');
+        }else{
+            $this->p->action('expense');
+            $this->expensePage($x);
+            foreach(['compraId'=>'compras','origenCargoId'=>'egresos'] as $field=>$parent){
+                if(empty($x[$field]))continue;
+                $doc=$this->r->get($parent,$x[$field],true);
+                $q=$this->db->prepare("SELECT COALESCE(SUM(monto),0) FROM egresos WHERE $field=? AND anulado=0");
+                $q->execute([$doc['id']]);
+                requireThat(!$doc['anulado']&&Money::cents($x['monto'])+Money::cents($q->fetchColumn())<=Money::cents($doc['monto']),'El pago supera el saldo disponible o su documento está anulado',409);
+            }
+            if($x['grupo']==='comisiones'&&!empty($x['origenId'])){
+                $q=$this->db->prepare('SELECT COUNT(*) FROM egresos WHERE origenId=? AND periodo=? AND anulado=0');
+                $q->execute([$x['origenId'],$x['periodo']]);
+                requireThat(!(int)$q->fetchColumn(),'La comisión ya tiene otro pago',409);
+            }
+        }
+        $n=$this->edit($t,$x,['anulado'=>false,'fechaAnulacion'=>null,'motivoAnulacion'=>null],$d['version'],'payment.restore');
+        if($t==='egresos'){
+            $this->reverseLinkedPayment($x);
+            $this->db->prepare('DELETE FROM expense_approvals WHERE expense_id=?')->execute([$x['id']]);
+        }
+        $this->paymentNotice($x,'Pago restaurado',(string)$x['motivoAnulacion']);
+        return $n;
     }
     private function voidInvoice(array $d): array {
         $this->p->action('cash');$this->p->action('expense');$this->p->demand('proveedores');$x=$this->old('compras',$d);requireThat((bool)$x['facturaRegistrada']&&!$x['anulado'],'Invalid supplier invoice',409);$m=$this->motivo($d);
